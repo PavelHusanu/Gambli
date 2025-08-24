@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mines Casino Edition</title>
+<style>
+    body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        background: radial-gradient(circle at center, #1b1b1b, #0e0e0e);
+        color: #fff;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin: 0;
+        padding: 20px;
+    }
+    h1 {
+        margin-bottom: 10px;
+        font-size: 2.5rem;
+        text-shadow: 0 0 15px #00ffcc;
+        text-align: center;
+    }
+    .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 20px;
+        justify-content: center;
+        width: 100%;
+        max-width: 500px;
+    }
+    input, select, button {
+        padding: 10px 15px;
+        border-radius: 8px;
+        border: none;
+        font-size: 16px;
+        flex: 1;
+        min-width: 120px;
+    }
+    button { cursor: pointer; background: #28a745; color: #fff; font-weight: bold; }
+    .toggle-effects { background: #6c63ff; }
+    .cashout { background: #f1c40f; color: #000; font-weight: bold; }
+    .board {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 12px;
+        margin-bottom: 20px;
+        width: 100%;
+        max-width: 400px;
+    }
+    .tile {
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        background: #2a2a2a;
+        border-radius: 14px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        cursor: pointer;
+        transition: transform 0.2s ease, background 0.3s ease, box-shadow 0.3s ease;
+        box-shadow: 0 0 8px rgba(0,0,0,0.5);
+    }
+    .tile:hover { transform: scale(1.05); box-shadow: 0 0 15px #00ffcc; }
+    .tile img {
+        width: 60%;
+        height: 60%;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+    .revealed.safe { background: #27ae60; transform: scale(1.1); box-shadow: 0 0 20px #27ae60; }
+    .revealed.safe img { opacity: 1; }
+    .revealed.mine { background: #c0392b; transform: scale(1.1); box-shadow: 0 0 20px #c0392b; }
+    .revealed.mine img { opacity: 1; }
+    .info { margin-bottom: 15px; font-size: 18px; text-shadow: 0 0 10px #00ffcc; text-align: center; }
+    #balance { margin-bottom: 10px; font-size: 20px; }
+    #win-box {
+        display: none;
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        background: rgba(0,0,0,0.95);
+        padding: 20px;
+        border-radius: 12px;
+        text-align: center;
+        font-size: 18px;
+        box-shadow: 0 0 20px #00ffcc;
+        animation: fadeIn 0.5s ease;
+        min-width: 280px;
+        z-index: 9999;
+    }
+    #win-box .close-btn {
+        position: absolute;
+        top: 8px;
+        right: 12px;
+        background: transparent;
+        color: #fff;
+        font-size: 20px;
+        border: none;
+        cursor: pointer;
+    }
+    #confettiCanvas {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        opacity: 1;
+    }
+    #confettiCanvas.fade-out {
+        opacity: 0;
+        transition: opacity 1.5s ease;
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translate(-50%, -60%); }
+        to { opacity: 1; transform: translate(-50%, -50%); }
+    }
+    @media (max-width: 500px) {
+        .board { grid-template-columns: repeat(5, 1fr); gap: 8px; }
+        h1 { font-size: 2rem; }
+        input, select, button { font-size: 14px; padding: 8px; }
+    }
+</style>
+</head>
+<body>
+<h1>Mines Casino Edition</h1>
+<div class="controls">
+    <input type="number" id="bet" placeholder="Bet Amount" min="1" value="10">
+    <select id="mines"></select>
+    <button id="start">Start Game</button>
+    <button id="reset">Reset</button>
+    <button class="toggle-effects" id="toggleEffects">Disable Effects</button>
+</div>
+<div id="balance">Balance: $0</div>
+<div class="board" id="board"></div>
+<div class="info" id="info">Multiplier: x1.00 | Potential Payout: 0</div>
+<button class="cashout" id="cashout" disabled>Cash Out</button>
+<div id="win-box"></div>
+<canvas id="confettiCanvas"></canvas>
+<h1></h1>
+<button onclick="window.location.href='index.html'">exit</button>
+<script>
+const board = document.getElementById('board');
+const minesSelect = document.getElementById('mines');
+const betInput = document.getElementById('bet');
+const info = document.getElementById('info');
+const cashoutBtn = document.getElementById('cashout');
+const winBox = document.getElementById('win-box');
+const balanceEl = document.getElementById('balance');
+
+let tiles = [];
+let minePositions = [];
+let revealedTiles = 0;
+let mines = 3;
+let gameActive = false;
+let multiplier = 1.00;
+let bet = 0;
+let balance = parseFloat(localStorage.getItem('balance')) || 1000;
+let effectsEnabled = true;
+
+
+balanceEl.textContent = `Balance: $${balance}`;
+
+for (let i = 1; i <= 24; i++) {
+    let opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = `${i} Mines`;
+    minesSelect.appendChild(opt);
+}
+minesSelect.value = mines;
+
+document.getElementById('start').addEventListener('click', startGame);
+document.getElementById('reset').addEventListener('click', resetGame);
+document.getElementById('toggleEffects').addEventListener('click', toggleEffects);
+cashoutBtn.addEventListener('click', cashOut);
+
+function startGame() {
+    bet = parseFloat(betInput.value);
+    if (bet > balance || bet <= 0) return alert('Invalid bet!');
+    balance -= bet;
+    localStorage.setItem('balance', balance);
+    balanceEl.textContent = `Balance: $${balance}`;
+    mines = parseInt(minesSelect.value);
+    gameActive = true;
+    revealedTiles = 0;
+    multiplier = 1.00;
+    info.textContent = `Multiplier: x${multiplier.toFixed(2)} | Potential Payout: ${(bet * multiplier).toFixed(2)}`;
+    cashoutBtn.disabled = false;
+    generateBoard();
+}
+
+function resetGame() {
+    info.textContent = `Multiplier: x1.00 | Potential Payout: 0`;
+    cashoutBtn.disabled = true;
+    gameActive = false;
+    revealedTiles = 0;
+    tiles = [];
+    minePositions = [];
+    generateBoard();
+}
+
+function toggleEffects() {
+    effectsEnabled = !effectsEnabled;
+    document.getElementById('toggleEffects').textContent = effectsEnabled ? 'Disable Effects' : 'Enable Effects';
+}
+
+function generateBoard() {
+    board.innerHTML = '';
+    tiles = [];
+    minePositions = [];
+    while (minePositions.length < mines) {
+        let r = Math.floor(Math.random() * 25);
+        if (!minePositions.includes(r)) minePositions.push(r);
+    }
+    for (let i = 0; i < 25; i++) {
+        const tile = document.createElement('div');
+        tile.classList.add('tile');
+        const img = document.createElement('img');
+        img.src = minePositions.includes(i) ? 'bomb.png' : 'gem.png';
+        tile.appendChild(img);
+        tile.addEventListener('click', () => revealTile(tile, i));
+        tiles.push(tile);
+        board.appendChild(tile);
+    }
+}
+
+function revealTile(tile, index) {
+    if (!gameActive || tile.classList.contains('revealed')) return;
+    tile.classList.add('revealed');
+
+    if (minePositions.includes(index)) {
+        tile.classList.add('mine');
+        endGame(false);
+        return;
+    }
+
+    tile.classList.add('safe');
+    revealedTiles++;
+
+    // Base multiplier grows with number of bombs
+    let baseMultiplier = 0.75 + (mines * 0.25);
+
+    // Add per-tile increment
+    baseMultiplier += revealedTiles * 0.04;
+
+    // Current risk for this tile
+    let remainingTiles = 25 - revealedTiles + 1;
+    let riskPercent = (mines / remainingTiles) * 100;
+
+    // Scale by risk
+    let riskFactor = 1 + (riskPercent / 50); // tweak 50 to balance payouts
+    let adjustedMultiplier = baseMultiplier * riskFactor;
+
+    // Update display and save multiplier
+    multiplier = adjustedMultiplier;
+    info.textContent = `Multiplier: x${adjustedMultiplier.toFixed(2)} | Potential Payout: $${(bet * adjustedMultiplier).toFixed(2)}`;
+}
+
+
+
+
+
+
+
+
+function cashOut() {
+    if (!gameActive) return;
+
+    let winnings = bet * multiplier;
+    balance += winnings;
+    localStorage.setItem('balance', balance);
+    balanceEl.textContent = `Balance: $${balance}`;
+
+    // Reveal bombs after cashout
+    revealAllBombs();
+
+    showWinBox(bet, multiplier, winnings);
+    gameActive = false;
+    cashoutBtn.disabled = true;
+}
+
+function endGame(lost) {
+    gameActive = false;
+    cashoutBtn.disabled = true;
+    revealAllBombs();
+    if (lost) alert('You hit a mine! Better luck next time!');
+}
+
+function showWinBox(bet, multiplier, winnings) {
+    winBox.innerHTML = `
+        <button class="close-btn" onclick="closeWinBox()">✖</button>
+        <h2 style='color:#27ae60;'>You Won!</h2>
+        <p>Bet: $${bet}</p>
+        <p>Multiplier: x${multiplier.toFixed(2)}</p>
+        <p>Winnings: $${winnings.toFixed(2)}</p>
+        <p>New Balance: $${balance.toFixed(2)}</p>
+    `;
+    winBox.style.display = 'block';
+    if (effectsEnabled) launchConfetti();
+}
+
+function closeWinBox() {
+    winBox.style.display = 'none';
+    clearConfetti();
+}
+
+function launchConfetti() {
+    const canvas = document.getElementById('confettiCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    canvas.classList.remove('fade-out');
+
+    const particles = [];
+    for (let i = 0; i < 200; i++) {
+        particles.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            r: Math.random() * 4 + 1,
+            dx: Math.random() * 4 - 2,
+            dy: Math.random() * 4 - 2,
+            color: `hsl(${Math.random() * 360},100%,50%)`
+        });
+    }
+
+    let frames = 0;
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+            p.x += p.dx;
+            p.y += p.dy;
+        });
+        frames++;
+        if (frames < 60) {
+            requestAnimationFrame(draw);
+        } else {
+            fadeOutConfetti();
+        }
+    }
+    draw();
+}
+
+function fadeOutConfetti() {
+    const canvas = document.getElementById('confettiCanvas');
+    canvas.classList.add('fade-out');
+    setTimeout(() => clearConfetti(), 1500);
+}
+
+function clearConfetti() {
+    const canvas = document.getElementById('confettiCanvas');
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.classList.remove('fade-out');
+}
+function revealAllBombs() {
+    for (let i = 0; i < tiles.length; i++) {
+        if (minePositions.includes(i)) {
+            const tile = tiles[i];
+            if (!tile.classList.contains('revealed')) {
+                tile.classList.add('revealed', 'mine');
+            }
+        }
+    }
+}
+</script>
+</body>
+</html>

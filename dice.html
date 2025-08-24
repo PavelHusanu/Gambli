@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stake Dice Game</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: linear-gradient(135deg, #1a1a1a, #2e2e2e); }
+  .card { background: #2b2b2b; box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+  .slider {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 15px;
+    border-radius: 10px;
+    background: linear-gradient(to right, red, yellow, green);
+    outline: none;
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 25px;
+    height: 25px;
+    background: white;
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+  }
+  .confetti {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    opacity: 1;
+    animation: fall 1.5s forwards;
+  }
+  @keyframes fall {
+    0% { transform: translateY(0) rotate(0deg); opacity:1; }
+    100% { transform: translateY(200px) rotate(720deg); opacity:0; }
+  }
+</style>
+</head>
+<body class="text-white flex flex-col items-center min-h-screen p-4 relative">
+
+<h1 class="text-4xl font-bold mb-6">🎲 Stake Dice Game</h1>
+
+<div class="card p-6 rounded-xl w-full max-w-md">
+  <div class="mb-4 text-lg flex items-center justify-between">
+    💰 Money: $<span id="moneyCounter">0</span>
+    <div class="flex items-center space-x-2 relative">
+      <!-- Menu Button -->
+      <button id="menuBtn" class="h-10 w-10 bg-gray-700 rounded flex flex-col justify-center items-center">
+        <span class="block w-5 h-0.5 bg-white mb-1"></span>
+        <span class="block w-5 h-0.5 bg-white mb-1"></span>
+        <span class="block w-5 h-0.5 bg-white"></span>
+      </button>
+
+      <!-- Help Button -->
+      <button id="helpBtn" class="h-10 w-10 bg-gray-700 rounded font-bold flex justify-center items-center">?</button>
+
+      <!-- Reload Button -->
+      <a href="index.html" class="h-10 w-10 bg-red-600 rounded flex justify-center items-center hover:bg-red-500">
+        ↻
+      </a>
+
+      <!-- Settings Menus -->
+      <div id="settingsMenu" class="absolute right-0 top-12 p-2 rounded bg-gray-800 hidden flex flex-col space-y-2 w-40 z-10">
+        <button id="toggleConfetti" class="p-2 rounded font-bold text-white">Confetti: ON</button>
+        <button id="toggleDiceAnim" class="p-2 rounded font-bold text-white">Dice Anim: ON</button>
+      </div>
+      <div id="helpMenu" class="absolute right-0 top-12 p-2 rounded bg-gray-800 hidden w-60 text-xs space-y-1 z-10">
+        <p>🎲 Roll Over/Under: Pick target & roll.</p>
+        <p>1️⃣ Single Number: Payout ×8, works if risk ≥30.</p>
+        <p>⚖ Odd/Even: Payout ×1.1, works if risk ≥30.</p>
+        <p>💰 Money updates on bets & wins.</p>
+        <p>🎉 Confetti & Dice Anim toggles available.</p>
+      </div>
+    </div>
+  </div>
+
+  <label class="block mb-2">Bet Amount:</label>
+  <input type="number" id="betAmount" class="w-full p-2 mb-4 rounded bg-gray-700 text-white" value="10">
+
+  <label class="block mb-2">Target Number (1-100):</label>
+  <input type="number" id="targetNumber" class="w-full p-2 mb-4 rounded bg-gray-700 text-white" value="50">
+
+  <label class="block mb-2">Choose Roll:</label>
+  <select id="rollType" class="w-full p-2 mb-4 rounded bg-gray-700 text-white">
+    <option value="over">Roll Over</option>
+    <option value="under">Roll Under</option>
+  </select>
+
+  <!-- Auto Gamble Button -->
+  <div class="mb-4">
+    <button id="autoGambleBtn" class="w-full p-2 rounded bg-green-600 font-bold hover:bg-green-500">Start Auto Gamble</button>
+  </div>
+
+  <!-- High-Risk Section -->
+  <div class="flex justify-between mb-4" id="highRiskSection">
+    <div class="w-1/2 pr-2">
+      <label class="block mb-2">Single Number Bet (1-100, ×8 payout)</label>
+      <input type="number" id="singleNumberBet" class="w-full p-2 rounded bg-gray-700 text-white" min="1" max="100" placeholder="Enter number">
+    </div>
+    <div class="w-1/2 pl-2">
+      <label class="block mb-2">Odd/Even Bet (×1.1 payout)</label>
+      <select id="oddEvenBet" class="w-full p-2 rounded bg-gray-700 text-white">
+        <option value="">None</option>
+        <option value="odd">Odd</option>
+        <option value="even">Even</option>
+      </select>
+    </div>
+  </div>
+
+  <button onclick="rollDice()" class="w-full p-3 mb-4 rounded bg-blue-600 font-bold transition hover:bg-blue-500">Roll Dice</button>
+
+  <div class="relative mt-6">
+    <input type="range" min="0" max="100" value="50" class="slider" id="diceSlider">
+    <div class="flex justify-between text-xs mt-1 px-1">
+      <span>0</span><span>25</span><span>50</span><span>75</span><span>100</span>
+    </div>
+    <div id="diceEmoji" class="absolute -top-10 text-2xl left-0">🎲</div>
+  </div>
+
+  <div id="resultBox" class="mt-6 p-4 rounded bg-gray-800 hidden"></div>
+</div>
+
+<script>
+let money = localStorage.getItem('moneyCounter') ? parseFloat(localStorage.getItem('moneyCounter')) : 1000;
+document.getElementById('moneyCounter').innerText = money.toFixed(2);
+
+let confettiEnabled = true;
+let diceAnimEnabled = true;
+let autoGambleInterval = null;
+
+const slider = document.getElementById('diceSlider');
+const targetInput = document.getElementById('targetNumber');
+const highRiskSection = document.getElementById('highRiskSection');
+
+slider.addEventListener('input', () => { targetInput.value = slider.value; updateHighRiskState(); });
+targetInput.addEventListener('input', () => { 
+  if(targetInput.value < 0) targetInput.value = 0; 
+  if(targetInput.value > 100) targetInput.value = 100; 
+  slider.value = targetInput.value;
+  updateHighRiskState();
+});
+
+// Menu & help toggles
+document.getElementById('menuBtn').addEventListener('click', () => { document.getElementById('settingsMenu').classList.toggle('hidden'); });
+document.getElementById('helpBtn').addEventListener('click', () => { document.getElementById('helpMenu').classList.toggle('hidden'); });
+
+// Settings buttons
+const confettiBtn = document.getElementById('toggleConfetti');
+const diceBtn = document.getElementById('toggleDiceAnim');
+
+function updateButtonColors() {
+  confettiBtn.style.backgroundColor = confettiEnabled ? '#2563EB' : '#DC2626';
+  confettiBtn.innerText = `Confetti: ${confettiEnabled ? 'ON' : 'OFF'}`;
+  diceBtn.style.backgroundColor = diceAnimEnabled ? '#2563EB' : '#DC2626';
+  diceBtn.innerText = `Dice Anim: ${diceAnimEnabled ? 'ON' : 'OFF'}`;
+}
+confettiBtn.addEventListener('click', () => { confettiEnabled = !confettiEnabled; updateButtonColors(); });
+diceBtn.addEventListener('click', () => { diceAnimEnabled = !diceAnimEnabled; updateButtonColors(); });
+updateButtonColors();
+
+// High-Risk Section logic
+function updateHighRiskState() {
+  const target = parseInt(targetInput.value);
+  const rollType = document.getElementById('rollType').value;
+  const active = (rollType==='over' && target>=30) || (rollType==='under' && target<=70);
+  highRiskSection.style.opacity = active ? 1 : 0.5;
+  document.getElementById('singleNumberBet').disabled = !active;
+  document.getElementById('oddEvenBet').disabled = !active;
+}
+updateHighRiskState();
+
+// Smooth money update
+function updateMoney(amount, instant=false){
+  const counter = document.getElementById('moneyCounter');
+  if(instant){
+    money = amount;
+    counter.innerText = money.toFixed(2);
+    localStorage.setItem('moneyCounter', money.toFixed(2));
+    return;
+  }
+  const startMoney = parseFloat(counter.innerText);
+  const diff = amount - startMoney;
+  const duration = 800;
+  let startTime = null;
+  function animate(timestamp){
+    if(!startTime) startTime = timestamp;
+    let progress = (timestamp - startTime)/duration;
+    if(progress>1) progress=1;
+    counter.innerText = (startMoney + diff*progress).toFixed(2);
+    if(progress<1) requestAnimationFrame(animate);
+    else { money = amount; localStorage.setItem('moneyCounter', money.toFixed(2)); }
+  }
+  requestAnimationFrame(animate);
+}
+
+// High-risk activation check
+function isHighRiskActive(target, rollType){
+  return (rollType==='over' && target>=30) || (rollType==='under' && target<=70);
+}
+
+// Roll dice
+function rollDice(){
+  const bet = parseFloat(document.getElementById('betAmount').value);
+  if(bet>money){ alert('Not enough money!'); return; }
+  const target = parseInt(targetInput.value);
+  const rollType = document.getElementById('rollType').value;
+  const dice = Math.floor(Math.random()*100)+1;
+  let winChance = rollType==='over'?100-target:target;
+  let multiplier = (100/winChance*0.99).toFixed(2);
+  let win = (rollType==='over' && dice>target) || (rollType==='under' && dice<target);
+  let winAmount = bet*multiplier;
+
+  // subtract bet instantly
+  money -= bet;
+  updateMoney(money,true);
+
+  const finalizeRoll = () => {
+    if(!diceAnimEnabled){
+      const emoji = document.getElementById('diceEmoji');
+      const sliderWidth = slider.offsetWidth;
+      const endLeft = (dice/100)*sliderWidth - emoji.offsetWidth/2;
+      emoji.style.left = endLeft+'px';
+      emoji.innerText = '🎲';
+      emoji.setAttribute('data-number', dice);
+    }
+
+    let totalWin = 0;
+    let details = [];
+
+    if(win){ totalWin += winAmount; details.push(`Regular Roll: $${winAmount.toFixed(2)}`); }
+
+    const singleNum = parseInt(document.getElementById('singleNumberBet').value);
+    if(!isNaN(singleNum) && isHighRiskActive(target, rollType) && dice === singleNum){
+      const payout = bet * 8;
+      totalWin += payout;
+      details.push(`Single Number ×8: $${payout.toFixed(2)}`);
+    }
+
+    const oddEven = document.getElementById('oddEvenBet').value;
+    if(oddEven && isHighRiskActive(target, rollType)){
+      if((oddEven==='odd' && dice%2===1) || (oddEven==='even' && dice%2===0)){
+        const payout = bet * 1.1;
+        totalWin += payout;
+        details.push(`Odd/Even ×1.1: $${payout.toFixed(2)}`);
+      }
+    }
+
+    updateMoney(money + totalWin, false);
+    showResult(dice, bet, target, rollType, multiplier, details, totalWin);
+  }
+
+  if(diceAnimEnabled) animateDice(dice, finalizeRoll);
+  else finalizeRoll();
+}
+
+function showResult(dice, bet, target, rollType, multiplier, details, totalWin){
+  const box = document.getElementById('resultBox');
+  box.classList.remove('hidden');
+  box.innerHTML=`
+    <p>🎲 Dice Roll: ${dice}</p>
+    <p>Bet Amount: $${bet}</p>
+    <p>Target: ${rollType==='over'?'>':'<'} ${target}</p>
+    <p>Multiplier: x${multiplier}</p>
+    ${details.map(d=>`<p>${d}</p>`).join('')}
+    <p><b>Total Win: $${totalWin.toFixed(2)}</b></p>
+    <p>${totalWin>0?'You Won! 💰':'You Lost 😢'}</p>
+  `;
+  if(totalWin>0 && confettiEnabled) showConfetti();
+}
+
+function animateDice(targetDice,callback){
+  const emoji=document.getElementById('diceEmoji');
+  const sliderWidth=slider.offsetWidth;
+  const startLeft=parseFloat(emoji.style.left)||0;
+  const endLeft=(targetDice/100)*sliderWidth-emoji.offsetWidth/2;
+  let number=parseInt(emoji.getAttribute('data-number'))||50;
+  const numberDiff=targetDice-number;
+  const distance=endLeft-startLeft;
+  let startTime=null;
+  function step(timestamp){
+    if(!startTime) startTime=timestamp;
+    let progress=(timestamp-startTime)/1000; if(progress>1) progress=1;
+    const ease=1-Math.pow(1-progress,3);
+    emoji.style.left=startLeft+distance*ease+'px';
+    emoji.innerText=`🎲 ${Math.round(number+numberDiff*ease)}`;
+    if(progress<1) requestAnimationFrame(step);
+    else { emoji.innerText='🎲'; emoji.setAttribute('data-number',targetDice); callback(); }
+  }
+  requestAnimationFrame(step);
+}
+
+function showConfetti(){
+  for(let i=0;i<60;i++){
+    const confetti=document.createElement('div');
+    confetti.className='confetti';
+    confetti.style.left=Math.random()*window.innerWidth+'px';
+    confetti.style.top=Math.random()*window.innerHeight/2+'px';
+    confetti.style.background=`hsl(${Math.random()*360},70%,60%)`;
+    confetti.style.width=Math.random()*8+4+'px';
+    confetti.style.height=confetti.style.width;
+    document.body.appendChild(confetti);
+    setTimeout(()=>confetti.remove(),1500);
+  }
+}
+
+// Auto Gamble
+document.getElementById('autoGambleBtn').addEventListener('click',()=>{
+  if(autoGambleInterval){ clearInterval(autoGambleInterval); autoGambleInterval=null; document.getElementById('autoGambleBtn').innerText='Start Auto Gamble'; return; }
+  autoGambleInterval=setInterval(()=>{
+    if(money<=0){ clearInterval(autoGambleInterval); autoGambleInterval=null; document.getElementById('autoGambleBtn').innerText='Start Auto Gamble'; return; }
+    rollDice();
+  },1500);
+  document.getElementById('autoGambleBtn').innerText='Stop Auto Gamble';
+});
+</script>
+
+</body>
+</html>

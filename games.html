@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tetris</title>
+  <style>
+    body { background: #111; color: #fff; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; }
+    h1 { font-size: 2em; color: #0f0; text-align: center; margin-top: 1rem; }
+    canvas { background: #222; border: 4px solid #555; display: block; margin: 0 auto; }
+    #gameContainer { display: flex; justify-content: center; align-items: flex-start; gap: 40px; margin: 20px auto; max-width: 900px; flex-wrap: wrap; }
+    #score { font-size: 1.2em; margin: 10px 0; text-align: center; }
+    #speedControl { width: 200px; display: block; margin: 0 auto 1rem; }
+    #instructions { max-width: 200px; font-size: 0.9em; text-align: left; }
+    #controls { margin-top: 10px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    button { 
+      padding: 10px 16px; 
+      background: #0a0; 
+      border: none; 
+      color: #fff; 
+      cursor: pointer; 
+      border-radius: 6px; 
+      font-weight: 600;
+      font-size: 1.1rem;
+      transition: background-color 0.3s ease;
+      user-select: none;
+      min-width: 52px;
+      box-shadow: 0 3px 5px rgba(0, 128, 0, 0.6);
+    }
+    button:hover {
+      background: #0f0;
+      color: #000;
+      box-shadow: 0 5px 8px rgba(0, 255, 0, 0.8);
+    }
+    button:active {
+      background: #060;
+      box-shadow: inset 0 2px 4px rgba(0, 64, 0, 0.8);
+    }
+    #mobileControls {
+      margin-top: 20px;
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      max-width: 380px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    #mobileControls button {
+      flex: 1 1 50px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Tetris</h1>
+  <div id="gameContainer">
+    <div>
+      <canvas id="tetris" width="240" height="400"></canvas>
+      <div id="score">Score: 0</div>
+      <div>
+        <div id="mobileControls" aria-label="Mobile game controls">
+        <div><li>
+          <button data-action="rotateLeft" aria-label="Rotate Left">Q</button>
+        <button data-action="rotateRight" aria-label="Rotate Right">E</button>
+          
+        <div></li>
+          <button data-action="left" aria-label="Move Left">A</button>
+          <button data-action="fastDown" aria-label="Fast Down">S</button>   
+        <button data-action="right" aria-label="Move Right">D</button>    
+        
+      </div>
+    </div>
+    <div>
+        <label for="speed">Speed: <span id="speedValue">1</span></label><br />
+        <input type="range" id="speedControl" min="1" max="100" value="1" />
+        </div>
+      </div>
+      <div id="controls">
+        <button id="toggleButton">Start</button>
+        <button id="fastDownToggle">Fast Down: Off</button>
+      </div>
+
+      <!-- Mobile controls -->
+      
+    <div id="instructions">
+      <strong>Game Instructions:</strong>
+      <ul>
+        <li>⬅️ Arrow Left / A: Move left</li>
+        <li>➡️ Arrow Right / D: Move right</li>
+        <li>⬇️ Arrow Down / S: Drop faster (or instant if Fast Down is On)</li>
+        <li>Q: Rotate counter-clockwise</li>
+        <li>W / E: Rotate clockwise</li>
+        
+        
+      </ul>
+    </div>
+    <div class="hotbar">
+      <button onclick="window.location.href='index.html'">home</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('tetris');
+    const context = canvas.getContext('2d');
+    context.scale(20, 20);
+
+    const arena = createMatrix(12, 20);
+    const colors = [null, '#f00', '#0f0', '#00f', '#ff0', '#f0f', '#0ff', '#fff'];
+
+    const player = { pos: { x: 0, y: 0 }, matrix: null, score: 0 };
+
+    function createMatrix(w, h) {
+      const matrix = [];
+      while (h--) matrix.push(new Array(w).fill(0));
+      return matrix;
+    }
+
+    function createPiece(type) {
+      if (type === 'T') return [[0, 0, 0], [1, 1, 1], [0, 1, 0]];
+      if (type === 'O') return [[2, 2], [2, 2]];
+      if (type === 'L') return [[0, 3, 0], [0, 3, 0], [0, 3, 3]];
+      if (type === 'J') return [[0, 4, 0], [0, 4, 0], [4, 4, 0]];
+      if (type === 'I') return [[5], [5], [5], [5]];
+      if (type === 'S') return [[0, 6, 6], [6, 6, 0], [0, 0, 0]];
+      if (type === 'Z') return [[7, 7, 0], [0, 7, 7], [0, 0, 0]];
+    }
+
+    function collide(arena, player) {
+      const [m, o] = [player.matrix, player.pos];
+      for (let y = 0; y < m.length; y++) {
+        for (let x = 0; x < m[y].length; x++) {
+          if (
+            m[y][x] !== 0 &&
+            (arena[y + o.y] && arena[y + o.y][x + o.x]) !== 0
+          ) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function merge(arena, player) {
+      player.matrix.forEach((row, y) => {
+        row.forEach((value, x) => {
+          if (value !== 0) arena[y + player.pos.y][x + player.pos.x] = value;
+        });
+      });
+    }
+
+    function playerReset() {
+      const pieces = 'TJLOSZI';
+      player.matrix = createPiece(pieces[Math.floor(Math.random() * pieces.length)]);
+      player.pos.y = 0;
+      player.pos.x = (arena[0].length / 2 | 0) - (player.matrix[0].length / 2 | 0);
+      if (collide(arena, player)) {
+        arena.forEach(row => row.fill(0));
+        player.score = 0;
+        updateScore();
+      }
+    }
+
+    function playerDrop() {
+      player.pos.y++;
+      if (collide(arena, player)) {
+        player.pos.y--;
+        merge(arena, player);
+        playerReset();
+        arenaSweep();
+        updateScore();
+      }
+      dropCounter = 0;
+    }
+
+    function arenaSweep() {
+      let rowCount = 1;
+      outer: for (let y = arena.length - 1; y >= 0; y--) {
+        for (let x = 0; x < arena[y].length; x++) {
+          if (arena[y][x] === 0) continue outer;
+        }
+        const row = arena.splice(y, 1)[0].fill(0);
+        arena.unshift(row);
+        y++;
+        player.score += rowCount * 10;
+        rowCount *= 2;
+      }
+    }
+
+    function drawMatrix(matrix, offset) {
+      matrix.forEach((row, y) => {
+        row.forEach((value, x) => {
+          if (value !== 0) {
+            context.fillStyle = colors[value];
+            context.fillRect(x + offset.x, y + offset.y, 1, 1);
+            context.strokeStyle = '#000';
+            context.lineWidth = 0.05;
+            context.strokeRect(x + offset.x, y + offset.y, 1, 1);
+          }
+        });
+      });
+    }
+
+    function drawGrid() {
+      context.strokeStyle = '#444';
+      context.lineWidth = 0.05;
+      for (let y = 0; y < 20; y++) {
+        for (let x = 0; x < 12; x++) {
+          context.strokeRect(x, y, 1, 1);
+        }
+      }
+    }
+
+    function draw() {
+      context.fillStyle = '#000';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      drawGrid();
+      drawMatrix(arena, { x: 0, y: 0 });
+      drawMatrix(player.matrix, player.pos);
+    }
+
+    let dropCounter = 0;
+    let baseDropInterval = 1000; // base drop interval in ms (starts at speed 1)
+    let dropInterval = baseDropInterval;
+    let lastTime = 0;
+    let running = false;
+    let fastDownEnabled = false;
+    let isDownPressed = false;
+
+    function update(time = 0) {
+      if (!running) return; // stop updating if not running
+      const deltaTime = time - lastTime;
+      lastTime = time;
+      dropCounter += deltaTime;
+      if (dropCounter > dropInterval) {
+        playerDrop();
+      }
+      draw();
+      requestAnimationFrame(update);
+    }
+
+    function updateScore() {
+      document.getElementById('score').innerText = 'Score: ' + player.score;
+    }
+
+    function rotate(matrix, dir) {
+      for (let y = 0; y < matrix.length; y++) {
+        for (let x = 0; x < y; x++) {
+          [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+        }
+      }
+      if (dir > 0) {
+        matrix.forEach(row => row.reverse());
+      } else {
+        matrix.reverse();
+      }
+      return matrix;
+    }
+
+    function playerRotate(dir) {
+      const pos = player.pos.x;
+      let offset = 1;
+      rotate(player.matrix, dir);
+
+      while (collide(arena, player)) {
+        player.pos.x += offset;
+        offset = -(offset + (offset > 0 ? 1 : -1));
+        if (offset > player.matrix[0].length) {
+          rotate(player.matrix, -dir);
+          player.pos.x = pos;
+          return;
+        }
+      }
+    }
+
+    // Keyboard controls
+    document.addEventListener('keydown', event => {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'q', 'w', 'a', 's', 'd', 'e'].includes(event.key.toLowerCase())) {
+        event.preventDefault();
+      }
+      if (!running) return;
+
+      switch (event.key.toLowerCase()) {
+        case 'arrowleft':
+        case 'a':
+          player.pos.x--;
+          if (collide(arena, player)) player.pos.x++;
+          break;
+        case 'arrowright':
+        case 'd':
+          player.pos.x++;
+          if (collide(arena, player)) player.pos.x--;
+          break;
+        case 'arrowdown':
+        case 's':
+          if (fastDownEnabled) {
+            while (!collide(arena, player)) {
+              player.pos.y++;
+            }
+            player.pos.y--;
+            merge(arena, player);
+            playerReset();
+            arenaSweep();
+            updateScore();
+            dropCounter = 0;
+          } else {
+            if (!isDownPressed) {
+              isDownPressed = true;
+              dropInterval = 20;
+            }
+          }
+          break;
+        case 'q':
+          playerRotate(-1);
+          break;
+        case 'w':
+        case 'e':
+          playerRotate(1);
+          break;
+      }
+    });
+
+    document.addEventListener('keyup', event => {
+      if (event.key.toLowerCase() === 'arrowdown' || event.key.toLowerCase() === 's') {
+        if (!fastDownEnabled) {
+          isDownPressed = false;
+          dropInterval = baseDropInterval;
+        }
+      }
+    });
+
+    document.getElementById('speedControl').addEventListener('input', e => {
+      const speed = e.target.value;
+      document.getElementById('speedValue').innerText = speed;
+      baseDropInterval = 1000 / speed;
+      if (!isDownPressed) {
+        dropInterval = baseDropInterval;
+      }
+    });
+
+    // Toggle Start/Stop
+    const toggleButton = document.getElementById('toggleButton');
+    toggleButton.addEventListener('click', () => {
+      running = !running;
+      if (running) {
+        lastTime = performance.now();
+        update();
+        toggleButton.innerText = 'Stop';
+      } else {
+        toggleButton.innerText = 'Start';
+      }
+    });
+
+    // Toggle fast down
+    const fastDownToggle = document.getElementById('fastDownToggle');
+    fastDownToggle.addEventListener('click', () => {
+      fastDownEnabled = !fastDownEnabled;
+      fastDownToggle.innerText = `Fast Down: ${fastDownEnabled ? 'On' : 'Off'}`;
+    });
+
+    // Mobile buttons controls
+    const mobileControls = document.getElementById('mobileControls');
+    mobileControls.addEventListener('touchstart', event => {
+      event.preventDefault();
+      const button = event.target.closest('button');
+      if (!button) return;
+      handleMobileAction(button.dataset.action, true);
+    }, { passive: false });
+
+    mobileControls.addEventListener('touchend', event => {
+      event.preventDefault();
+      const button = event.target.closest('button');
+      if (!button) return;
+      handleMobileAction(button.dataset.action, false);
+    }, { passive: false });
+
+    // Support mouse clicks for desktop/mobile
+    mobileControls.addEventListener('mousedown', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      handleMobileAction(button.dataset.action, true);
+    });
+
+    mobileControls.addEventListener('mouseup', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      handleMobileAction(button.dataset.action, false);
+    });
+
+    let mobileDownPressed = false;
+
+    function handleMobileAction(action, isPressed) {
+      if (!running) return;
+
+      switch (action) {
+        case 'left':
+          if (isPressed) {
+            player.pos.x--;
+            if (collide(arena, player)) player.pos.x++;
+          }
+          break;
+        case 'right':
+          if (isPressed) {
+            player.pos.x++;
+            if (collide(arena, player)) player.pos.x--;
+          }
+          break;
+        case 'fastDown':
+          if (fastDownEnabled) {
+            if (isPressed) {
+              while (!collide(arena, player)) {
+                player.pos.y++;
+              }
+              player.pos.y--;
+              merge(arena, player);
+              playerReset();
+              arenaSweep();
+              updateScore();
+              dropCounter = 0;
+            }
+          } else {
+            if (isPressed && !mobileDownPressed) {
+              mobileDownPressed = true;
+              dropInterval = 20;
+            } else if (!isPressed) {
+              mobileDownPressed = false;
+              dropInterval = baseDropInterval;
+            }
+          }
+          break;
+        case 'rotateLeft':
+          if (isPressed) playerRotate(-1);
+          break;
+        case 'rotateRight':
+          if (isPressed) playerRotate(1);
+          break;
+      }
+    }
+
+    playerReset();
+    updateScore();
+    draw(); // Draw initial board (stopped)
+  </script>
+  <style>
+    .hotbar {
+      display: flex;
+      justify-content: center;
+      margin-top: 20px;
+      gap: 10px;
+    }
+
+    .hotbar button {
+      width: auto;
+      padding: 8px 16px;
+      background: linear-gradient(145deg, #ff4500, #ff6347);
+      color: white;
+      border-radius: 6px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+    }
+
+    .hotbar button:hover {
+      background: linear-gradient(145deg, #ff6a00, #ffa07a);
+    }
+  </style>
+</body>
+</html>

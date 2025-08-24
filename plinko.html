@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Plinko Casino</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+
+    #gameContainer {
+      background: rgba(0, 0, 0, 0.6);
+      padding: 20px;
+      border-radius: 20px;
+      box-shadow: 0 0 25px rgba(255, 215, 0, 0.6);
+      width: 100%;
+      max-width: 600px;
+    }
+
+    h2 {
+      color: #ffd700;
+      margin-top: 0;
+      text-align: center;
+    }
+
+    canvas {
+      border: 3px solid #ffd700;
+      background: #111;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      display: block;
+      margin: 0 auto 15px;
+    }
+
+    button {
+      display: block;
+      width: 100%;
+      padding: 10px;
+      margin: 8px 0;
+      font-size: 1rem;
+      background: linear-gradient(145deg, #ffd700, #b8860b);
+      color: #111;
+      border: none;
+      border-radius: 8px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    button:hover {
+      background: linear-gradient(145deg, #fff700, #cfa800);
+      transform: translateY(-2px);
+    }
+
+    #score {
+      font-size: 1.4rem;
+      color: #00ffcc;
+      text-align: center;
+      margin: 12px 0;
+    }
+
+    #sidebar {
+      display: none;
+      background: rgba(0, 0, 0, 0.7);
+      border: 2px solid #ffd700;
+      padding: 15px;
+      border-radius: 10px;
+      color: #fff;
+      max-width: 600px;
+      margin: 10px auto 0;
+    }
+
+    .hotbar {
+      display: flex;
+      justify-content: center;
+      margin-top: 20px;
+      gap: 10px;
+    }
+
+    .hotbar button {
+      width: auto;
+      padding: 8px 16px;
+      background: linear-gradient(145deg, #ff4500, #ff6347);
+      color: white;
+      border-radius: 6px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+    }
+
+    .hotbar button:hover {
+      background: linear-gradient(145deg, #ff6a00, #ffa07a);
+    }
+
+    @media (max-width: 480px) {
+      button {
+        font-size: 0.9rem;
+      }
+      #gameContainer {
+        max-width: 100%;
+        padding: 15px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="gameContainer">
+    <h2>🎰 Plinko Casino 🎰</h2>
+    <div id="score">Score: 0</div>
+    <canvas id="plinkoCanvas" width="360" height="480"></canvas>
+
+    <button id="dropBallButton">Drop Ball (-5 pts)</button>
+    <button id="rainbowBallButton">Drop Rainbow Ball (-25 pts)</button>
+    <button id="multiplierButton">Activate Multiplier (-200 pts)</button>
+    <button id="sigmaBoyButton">Spawn Sigma Boy (-100 pts)</button>
+    <button id="spinWheelButton">Spin the Wheel</button>
+    <button id="rulesButton">Show Game Rules</button>
+    <button onclick="redeemCode()">Redeem Code</button>
+    <button id="restartButton">Restart Game</button>
+    <button onclick="resetScore()">Reset Saved Score</button>
+
+    <div class="hotbar">
+      <button onclick="window.location.href='index.html'">back</button>
+    </div>
+
+    <div id="sidebar">
+      <h3>Game Rules</h3>
+      <ul>
+        <li>Drop Ball: -5 pts</li>
+        <li>Rainbow Ball: -25 pts (x25 reward)</li>
+        <li>Multiplier: -200 pts (triples all zone scores for 20s)</li>
+        <li>Sigma Boy: -100 pts (zones flip value logic)</li>
+        <li>Spin Wheel: Gain or lose % of current score</li>
+        <li>Codes:
+          <ul>
+            <li><strong>use code </strong><strong>RulesRead</strong>: +300 pts</li>
+
+            
+          </ul>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+<script>
+  let score = parseInt(localStorage.getItem("plinkoScore")) || 0;
+  const scoreDisplay = document.getElementById("score");
+  const canvas = document.getElementById("plinkoCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const pegRadius = 5;
+  const pegRows = 12;
+  const pegSpacingY = 35;
+  const pegSpacingX = 30 * 1.5; // 1.5 times wider horizontal spacing
+
+  // Slot zones and their values
+  const slotCount = 11;
+  const slotValues = [-10, -5, 0, 2, 5, 20, 5, 2, 0, -5, -10];
+  const slotWidth = canvas.width / slotCount;
+  const ballRadius = 8;
+
+  let balls = [];
+
+  function updateScoreDisplay() {
+    scoreDisplay.innerText = `Score: ${score}`;
+    localStorage.setItem("plinkoScore", score);
+  }
+
+  // Peg positions stored on init
+  let pegs = [];
+
+  function initPegs() {
+    pegs = [];
+    for (let row = 0; row < pegRows; row++) {
+      let y = 50 + row * pegSpacingY;
+      let pegCount = row + 1;
+      for (let i = 0; i < pegCount; i++) {
+        // stagger every other row
+        let x = canvas.width / 2 - (pegCount - 1) * pegSpacingX / 2 + i * pegSpacingX;
+        if (row % 1 === 1) x += pegSpacingX / 2;
+        pegs.push({x, y, radius: pegRadius});
+      }
+    }
+  }
+
+  class Ball {
+    constructor(x, y, color, rewardMultiplier=1) {
+      this.x = x;
+      this.y = y;
+      this.vx = 0;
+      this.vy = 0;
+      this.color = color;
+      this.rewardMultiplier = rewardMultiplier;
+      this.isSettled = false;
+    }
+
+    update() {
+      if (this.isSettled) return;
+
+      // gravity low
+      this.vy += 0.2;
+      this.x += this.vx;
+      this.y += this.vy;
+
+      // collision with pegs
+      for (const peg of pegs) {
+        const dx = this.x - peg.x;
+        const dy = this.y - peg.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < ballRadius + peg.radius) {
+          // simple collision response: push ball away horizontally randomly
+          this.vx += dx > 0 ? 1.5 : -1.5;
+          this.vy *= 0.7; // slow vertical velocity a bit
+        }
+      }
+
+      // confine horizontally
+      if (this.x < ballRadius) {
+        this.x = ballRadius;
+        this.vx = -this.vx * 0.5;
+      }
+      if (this.x > canvas.width - ballRadius) {
+        this.x = canvas.width - ballRadius;
+        this.vx = -this.vx * 0.5;
+      }
+
+      // ground / slot check
+      if (this.y > canvas.height - ballRadius - 20) {
+        // Determine slot index
+        const slotIndex = Math.floor(this.x / slotWidth);
+        if (!this.isSettled) {
+          // Reward or penalty
+          score += slotValues[slotIndex] * this.rewardMultiplier;
+          updateScoreDisplay();
+          this.isSettled = true;
+          // Remove ball visually by flag (will not draw)
+          // We'll remove balls array elements later for cleanup
+        }
+        // Stop ball movement
+        this.vx = 0;
+        this.vy = 0;
+        this.y = canvas.height - ballRadius - 20;
+      }
+    }
+
+    draw() {
+      if (this.isSettled) return; // Don't draw settled balls
+      ctx.beginPath();
+      ctx.fillStyle = this.color;
+      ctx.shadowColor = "#ffd700";
+      ctx.shadowBlur = 8;
+      ctx.arc(this.x, this.y, ballRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function drawPegs() {
+    ctx.fillStyle = "#ffd700";
+    for (const peg of pegs) {
+      ctx.beginPath();
+      ctx.shadowColor = "#ffd700";
+      ctx.shadowBlur = 5;
+      ctx.arc(peg.x, peg.y, peg.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function drawSlots() {
+    for(let i=0; i<=slotCount; i++) {
+      ctx.strokeStyle = "#ffd700";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(i * slotWidth, canvas.height - 20);
+      ctx.lineTo(i * slotWidth, canvas.height);
+      ctx.stroke();
+    }
+
+    // Draw slot values
+    ctx.fillStyle = "#00ffcc";
+    ctx.font = "bold 14px Segoe UI, Tahoma, Geneva, Verdana, sans-serif";
+    ctx.textAlign = "center";
+    for(let i=0; i<slotCount; i++) {
+      ctx.fillText(slotValues[i], i * slotWidth + slotWidth / 2, canvas.height - 5);
+    }
+  }
+
+  function gameLoop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    drawPegs();
+    drawSlots();
+
+    // update and draw balls
+    balls.forEach(ball => ball.update());
+    balls.forEach(ball => ball.draw());
+
+    // remove settled balls after some time to prevent overflow
+    balls = balls.filter(ball => !ball.isSettled);
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  function dropBall(cost, rewardMultiplier=1) {
+    if (score < cost) {
+      alert("Not enough points!");
+      return;
+    }
+    score -= cost;
+    updateScoreDisplay();
+
+    const startX = canvas.width / 2 + (Math.random() * 20 - 10);
+    const ball = new Ball(startX, 10, "#ffd700", rewardMultiplier);
+    balls.push(ball);
+  }
+
+  function dropRainbowBall(cost, rewardMultiplier=25) {
+    if (score < cost) {
+      alert("Not enough points!");
+      return;
+    }
+    score -= cost;
+    updateScoreDisplay();
+
+    const startX = canvas.width / 2 + (Math.random() * 20 - 10);
+    const colors = ["#ff0000","#ff7f00","#ffff00","#00ff00","#0000ff","#4b0082","#9400d3"];
+    let colorIndex = 0;
+    const ball = new Ball(startX, 10, colors[colorIndex], rewardMultiplier);
+
+    // Animate rainbow color cycling on the ball
+    const interval = setInterval(() => {
+      if (ball.isSettled) {
+        clearInterval(interval);
+        return;
+      }
+      colorIndex = (colorIndex + 1) % colors.length;
+      ball.color = colors[colorIndex];
+    }, 150);
+
+    balls.push(ball);
+  }
+
+  function activateMultiplier(cost) {
+    if (score < cost) {
+      alert("Not enough points!");
+      return;
+    }
+    score -= cost;
+    updateScoreDisplay();
+
+    // Temporarily multiply slotValues by 3
+    for (let i=0; i<slotValues.length; i++) {
+      slotValues[i] *= 3;
+    }
+
+    setTimeout(() => {
+      for (let i=0; i<slotValues.length; i++) {
+        slotValues[i] = slotValues[i] / 3;
+      }
+    }, 20000);
+  }
+
+  function spawnSigmaBoy(cost) {
+    if (score < cost) {
+      alert("Not enough points!");
+      return;
+    }
+    score -= cost;
+    updateScoreDisplay();
+
+    // Flip slot values positive/negative for 15 seconds
+    for (let i=0; i<slotValues.length; i++) {
+      slotValues[i] = -slotValues[i];
+    }
+
+    setTimeout(() => {
+      for (let i=0; i<slotValues.length; i++) {
+        slotValues[i] = -slotValues[i];
+      }
+    }, 15000);
+  }
+
+  document.getElementById("dropBallButton").onclick = () => dropBall(5);
+  document.getElementById("rainbowBallButton").onclick = () => dropRainbowBall(25);
+  document.getElementById("multiplierButton").onclick = () => activateMultiplier(200);
+  document.getElementById("sigmaBoyButton").onclick = () => spawnSigmaBoy(100);
+  document.getElementById("spinWheelButton").onclick = () => {
+    if (score === 0) return alert("Score is zero!");
+    const factor = Math.random() > 0.5 ? 1 + Math.random() : 1 - Math.random();
+    const change = Math.floor(score * factor) - score;
+    score += change;
+    updateScoreDisplay();
+    alert(change >= 0 ? `You won ${change} pts!` : `You lost ${-change} pts!`);
+  };
+
+  document.getElementById("rulesButton").onclick = () => {
+    const sidebar = document.getElementById("sidebar");
+    sidebar.style.display = sidebar.style.display === "block" ? "none" : "block";
+  };
+
+  document.getElementById("restartButton").onclick = () => {
+    score = 0;
+    balls = [];
+    updateScoreDisplay();
+  };
+
+  function resetScore() {
+    localStorage.removeItem("plinkoScore");
+    localStorage.removeItem("usedCodes");
+    score = 0;
+    balls = [];
+    updateScoreDisplay();
+    alert("Score and codes reset!");
+  }
+
+  function redeemCode() {
+    const input = prompt("Enter your secret code:");
+    if (!input) return;
+    const code = input.trim();
+    const usedCodes = JSON.parse(localStorage.getItem("usedCodes")) || {};
+    let reward = 0;
+
+    if (code === "PavelOwner") {
+      reward = 50000; // unlimited
+    } else {
+      if (usedCodes[code]) {
+        alert("Code already used!");
+        return;
+      }
+
+      switch (code) {
+        case "RulesRead":
+          reward = 300;
+          break;
+        case "ComeBack":
+          reward = 1000;
+          break;
+        default:
+          alert("Invalid code!");
+          return;
+      }
+
+      usedCodes[code] = true;
+      localStorage.setItem("usedCodes", JSON.stringify(usedCodes));
+    }
+
+    score += reward;
+    updateScoreDisplay();
+    alert(`Code accepted! You gained ${reward} pts.`);
+  }
+
+  updateScoreDisplay();
+  initPegs();
+  gameLoop();
+</script>
+</body>
+</html>

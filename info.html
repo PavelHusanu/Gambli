@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Casino Blackjack</title>
+  <link rel="icon" href="https://fav.farm/🃏" type="image/x-icon">
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@600&display=swap');
+
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #0f0f0f 30%, #14532d 100%);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    h1 {
+      color: gold;
+      margin-bottom: 15px;
+      text-shadow: 0 0 5px #000;
+      font-size: clamp(1.5rem, 3vw, 2.5rem);
+      text-align: center;
+    }
+
+    h4 {
+      text-align: center;
+      font-size: clamp(1rem, 2vw, 0.5rem);
+      margin: 5px 0;
+    }
+
+    h2 {
+      text-align: center;
+      font-size: clamp(4rem, 2vw, 1.5rem);
+      margin: 5px 0;
+    }
+    h3 {
+      text-align: center;
+      font-size: clamp(3rem, 2vw, 1.5rem);
+      margin: 5px 0;
+    }
+
+
+    .text {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .hotbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      background-color: #111;
+      width: 100%;
+      padding: 15px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+      border-radius: 12px;
+      gap: 12px;
+    }
+
+    .hotbar button {
+      background: linear-gradient(145deg, #676767, #383838);
+      color: #111;
+      border: none;
+      padding: 12px 25px;
+      font-size: 1.1em;
+      font-weight: 600;
+      border-radius: 8px;
+      cursor: pointer;
+      flex: 1 1 150px;
+      max-width: 200px;
+      text-align: center;
+
+      box-shadow: 0 6px 10px rgba(0, 0, 0, 0.4), 
+                  inset 0 -2px 4px rgba(255, 255, 255, 0.3);
+      transition: all 0.3s ease;
+    }
+
+    .hotbar button:hover {
+      background: linear-gradient(145deg, #fff14d, #ffcb00);
+      transform: translateY(-3px) scale(1.05);
+      box-shadow: 0 8px 14px rgba(0, 0, 0, 0.5), 
+                  inset 0 -2px 6px rgba(255, 255, 255, 0.4);
+    }
+
+    /* Responsive Game Container */
+    .game-container {
+      background: #1e3a1f;
+      padding: 20px;
+      border-radius: 15px;
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.8);
+      text-align: center;
+      width: 100%;
+      max-width: 800px;
+      margin-top: 20px;
+    }
+
+    .cards {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .card {
+      width: clamp(50px, 8vw, 80px);
+      height: clamp(70px, 12vw, 120px);
+      background: white;
+      color: black;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(1rem, 2.5vw, 1.8rem);
+      font-weight: bold;
+    }
+
+    .buttons button {
+      background-color: #d4af37;
+      color: #000;
+      border: none;
+      padding: 10px 20px;
+      font-size: 1em;
+      border-radius: 8px;
+      margin: 10px;
+      cursor: pointer;
+      transition: background-color 0.3s, transform 0.2s, box-shadow 0.2s;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    .buttons button:hover {
+      background-color: #ffd700;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 8px rgba(0, 0, 0, 0.4);
+    }
+
+    .betting-area {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 15px;
+      margin-bottom: 15px;
+    }
+
+    .chip {
+      width: clamp(40px, 6vw, 60px);
+      height: clamp(40px, 6vw, 60px);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 30% 30%, #ffcc00, #b8860b);
+      color: black;
+      font-weight: bold;
+      font-size: clamp(0.9em, 1.5vw, 1.2em);
+      box-shadow: 0 0 10px #000;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+
+    .chip:hover {
+      transform: scale(1.2);
+    }
+
+    /* Mobile Adjustments */
+    @media (max-width: 600px) {
+      .hotbar {
+        flex-direction: column;
+        gap: 10px;
+        padding: 10px;
+      }
+
+      .hotbar button {
+        width: 100%;
+        max-width: none;
+      }
+
+      .game-container {
+        padding: 15px;
+      }
+    }
+#tos-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(15, 15, 15, 0.95);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 9999;
+  }
+
+  /* Modal Box */
+  .tos-modal {
+    background: #1c1c1c;
+    border-radius: 12px;
+    width: 90%;
+    max-width: 600px;
+    max-height: 80%;
+    display: flex;
+    flex-direction: column;
+    padding: 20px;
+    box-shadow: 0 0 30px rgba(0,0,0,0.8);
+    border: 2px solid #d4af37;
+  }
+
+  .tos-modal h2 {
+    color: #ffd700;
+    text-align: center;
+    margin-bottom: 10px;
+    font-size: 1.5em;
+  }
+
+  .tos-content {
+    flex: 1;
+    overflow-y: auto;
+    font-size: 0.95em;
+    padding-right: 10px;
+    margin-bottom: 20px;
+    line-height: 1.5;
+  }
+
+  .tos-content::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .tos-content::-webkit-scrollbar-thumb {
+    background: #d4af37;
+    border-radius: 4px;
+  }
+
+  .agree-btn {
+    background: #d4af37;
+    color: #111;
+    font-weight: bold;
+    padding: 12px;
+    font-size: 1.1em;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    width: 100%;
+    transition: 0.3s ease;
+  }
+
+  .agree-btn:hover {
+    background: #ffd700;
+    transform: scale(1.05);
+  }
+
+  @media (max-width: 480px) {
+    .tos-modal {
+      padding: 15px;
+    }
+    .tos-modal h2 {
+      font-size: 1.2em;
+    }
+    .agree-btn {
+      font-size: 1em;
+      padding: 10px;
+    }
+  }
+
+     
+  </style>
+</head>
+<body>
+  <div class="text">
+    <h3>Honorable mentions</h3>
+    <h4>This game is a demo and will most probably not meet your expectations for it to be a good game.</h4>
+    <h1></h1>
+    <h1></h1>
+    <h2>legal clarification</h2>
+  </div>
+  <div class="tos-modal">
+    <div class="tos-content">
+      <p>This website does not offer real-money gambling in any form and is not intended to promote or facilitate any illegal gambling activities. The platform operates as a simulation and is strictly for fun and educational purposes only.</p>
+
+<p>By using this website, you acknowledge and agree that:</p>
+
+<p>No actual wagers, deposits, or payouts occur on this platform.</p>
+
+<p>You must be over 14 plus to enter</p>
+
+<p>The website and its operators are not responsible for any misconceptions regarding real-money gambling.</p>
+
+<p>If you or someone you know has a gambling problem in real life, we encourage contacting appropriate support resources.</p>
+    </div>
+</div>
+<h1></h1>
+  
+  <div class="hotbar">
+    <button onclick="window.location.href='index.html'">Back</button>
+    <button onclick="window.location.href='ToSPage2.html'">ToS</button>
+  </div>
+</body>
+</html>
